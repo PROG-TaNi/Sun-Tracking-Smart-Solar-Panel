@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>SolarOS · Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+/* ═══════════════════════════════════════════════
+   DESIGN TOKENS
+═══════════════════════════════════════════════ */
+:root {
+  --bg:         #080c10;
+  --bg1:        #0d1318;
+  --bg2:        #121920;
+  --bg3:        #1a2430;
+  --border:     rgba(255,255,255,0.06);
+  --border2:    rgba(255,255,255,0.11);
+
+  --solar:      #f5a623;
+  --solar-dim:  rgba(245,166,35,0.15);
+  --solar-glow: rgba(245,166,35,0.35);
+  --green:      #2dce89;
+  --green-dim:  rgba(45,206,137,0.15);
+  --yellow:     #ffd600;
+  --red:        #f5365c;
+  --blue:       #11cdef;
+  --blue-dim:   rgba(17,205,239,0.12);
+  --purple:     #8965e0;
+
+  --text:       #e8edf2;
+  --text2:      #7a8fa6;
+  --text3:      #415060;
+
+  --font:       'Syne', sans-serif;
+  --mono:       'JetBrains Mono', monospace;
+  --r:          14px;
+  --r2:         20px;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 16px; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ─── scrollbar ─── */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: var(--bg1); }
+::-webkit-scrollbar-thumb { background: var(--bg3); border-radius: 3px; }
+
+/* ─── noise overlay ─── */
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
+  background-size: 200px;
+  pointer-events: none; z-index: 0;
+}
+
+/* ═══════════════════════════════════════════════
+   LAYOUT
+═══════════════════════════════════════════════ */
+.layout {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 100vh;
+  position: relative; z-index: 1;
+}
+
+/* ─── HEADER ─── */
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 32px;
+  height: 64px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(8,12,16,0.9);
+  backdrop-filter: blur(12px);
+  position: sticky; top: 0; z-index: 100;
+}
+
+.logo {
+  display: flex; align-items: center; gap: 10px;
+  font-weight: 800; font-size: 1.15rem; letter-spacing: -0.03em;
+}
+.logo-icon {
+  width: 32px; height: 32px;
+  background: conic-gradient(from 0deg, var(--solar), #ff6b00, var(--solar));
+  border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 16px;
+  box-shadow: 0 0 16px var(--solar-glow);
+  animation: spin-slow 8s linear infinite;
+}
+@keyframes spin-slow { to { transform: rotate(360deg); } }
+
+.header-right { display: flex; align-items: center; gap: 20px; }
+
+.status-pill {
+  display: flex; align-items: center; gap: 7px;
+  padding: 5px 12px;
+  background: var(--green-dim);
+  border: 1px solid rgba(45,206,137,0.25);
+  border-radius: 100px;
+  font-size: 0.72rem; font-weight: 600; letter-spacing: 0.05em;
+  color: var(--green); text-transform: uppercase;
+}
+.status-dot {
+  width: 7px; height: 7px;
+  background: var(--green);
+  border-radius: 50%;
+  box-shadow: 0 0 6px var(--green);
+  animation: pulse-dot 2s ease-in-out infinite;
+}
+@keyframes pulse-dot {
+  0%,100% { opacity: 1; transform: scale(1); }
+  50%      { opacity: 0.5; transform: scale(0.7); }
+}
+
+.header-time { font-family: var(--mono); font-size: 0.78rem; color: var(--text2); }
+.sim-badge {
+  font-size: 0.65rem; font-family: var(--mono); padding: 3px 8px;
+  background: rgba(137,101,224,0.18); color: var(--purple);
+  border: 1px solid rgba(137,101,224,0.3); border-radius: 6px;
+  display: none;
+}
+.sim-badge.visible { display: block; }
+
+/* ─── MAIN GRID ─── */
+main {
+  padding: 24px 28px 40px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr) 280px;
+  grid-template-rows: auto auto 1fr auto;
+  gap: 16px;
+}
+
+/* ─── CARD BASE ─── */
+.card {
+  background: var(--bg1);
+  border: 1px solid var(--border);
+  border-radius: var(--r2);
+  padding: 20px 22px;
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.3s;
+}
+.card::before {
+  content: '';
+  position: absolute; inset: 0;
+  background: linear-gradient(135deg, rgba(255,255,255,0.03) 0%, transparent 60%);
+  pointer-events: none;
+}
+.card:hover { border-color: var(--border2); }
+
+.card-label {
+  font-size: 0.68rem; font-weight: 700; letter-spacing: 0.12em;
+  text-transform: uppercase; color: var(--text3); margin-bottom: 8px;
+}
+.card-value {
+  font-size: 2.1rem; font-weight: 800; letter-spacing: -0.04em;
+  font-family: var(--mono); line-height: 1;
+}
+.card-unit { font-size: 0.9rem; font-weight: 400; color: var(--text2); margin-left: 3px; }
+.card-sub  { font-size: 0.72rem; color: var(--text2); margin-top: 6px; font-family: var(--mono); }
+
+/* ─── METRIC CARDS — row 1 ─── */
+.card-voltage  { grid-column: 1; grid-row: 1; }
+.card-current  { grid-column: 2; grid-row: 1; }
+.card-power    { grid-column: 3; grid-row: 1; }
+.card-energy   { grid-column: 4; grid-row: 1; }
+
+/* accent bars */
+.card-voltage  .accent { background: var(--blue); }
+.card-current  .accent { background: var(--solar); }
+.card-power    .accent { background: var(--green); }
+.card-energy   .accent { background: var(--purple); }
+
+.accent {
+  position: absolute; top: 0; left: 0; right: 0;
+  height: 2px;
+  opacity: 0.9;
+}
+.accent-glow { filter: blur(8px); opacity: 0.4; height: 4px; }
+
+/* icon */
+.card-icon {
+  position: absolute; top: 18px; right: 20px;
+  font-size: 1.3rem; opacity: 0.25;
+}
+
+/* ─── BATTERY PANEL ─── */
+.card-battery {
+  grid-column: 5;
+  grid-row: 1 / 3;
+  display: flex; flex-direction: column; gap: 18px;
+}
+
+/* battery graphic */
+.battery-wrap {
+  display: flex; flex-direction: column; align-items: center; gap: 12px;
+}
+.battery-svg-wrap {
+  position: relative; width: 100px; height: 180px;
+}
+.battery-svg-wrap svg { width: 100%; height: 100%; }
+
+.battery-big-num {
+  font-size: 2.4rem; font-weight: 800; font-family: var(--mono);
+  letter-spacing: -0.04em; text-align: center;
+}
+
+.batt-info-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+}
+.batt-info-item { text-align: center; }
+.batt-info-label {
+  font-size: 0.6rem; font-weight: 700; letter-spacing: 0.1em;
+  text-transform: uppercase; color: var(--text3); margin-bottom: 3px;
+}
+.batt-info-val { font-size: 0.85rem; font-weight: 600; font-family: var(--mono); }
+
+/* ─── SUN TRACKER ─── */
+.card-sun {
+  grid-column: 5; grid-row: 3;
+}
+.sun-tracker {
+  width: 100%; aspect-ratio: 1;
+  background: radial-gradient(ellipse at center, rgba(245,166,35,0.07) 0%, transparent 70%);
+  border: 1px solid var(--border2);
+  border-radius: 12px;
+  position: relative;
+  overflow: hidden;
+  margin-top: 10px;
+}
+.sun-tracker-grid {
+  position: absolute; inset: 0;
+  background-image:
+    linear-gradient(rgba(255,255,255,0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.04) 1px, transparent 1px);
+  background-size: 25% 25%;
+}
+.sun-crosshair-h, .sun-crosshair-v {
+  position: absolute;
+  background: rgba(245,166,35,0.2);
+}
+.sun-crosshair-h { height: 1px; left: 0; right: 0; top: 50%; }
+.sun-crosshair-v { width: 1px; top: 0; bottom: 0; left: 50%; }
+.sun-dot {
+  position: absolute;
+  width: 16px; height: 16px;
+  background: var(--solar);
+  border-radius: 50%;
+  box-shadow: 0 0 12px var(--solar-glow), 0 0 24px var(--solar-dim);
+  transform: translate(-50%, -50%);
+  transition: left 0.8s ease, top 0.8s ease;
+}
+.sun-dot-ring {
+  position: absolute; inset: -6px;
+  border: 1px solid rgba(245,166,35,0.4);
+  border-radius: 50%;
+  animation: sun-ring 2s ease-in-out infinite;
+}
+.sun-dot.sun-down {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.6s ease, left 0.8s ease, top 0.8s ease, visibility 0.6s;
+  pointer-events: none;
+}
+.sun-dot.sun-down .sun-dot-ring { animation: none; }
+@keyframes sun-ring {
+  0%,100% { transform: scale(1); opacity: 0.7; }
+  50%      { transform: scale(1.4); opacity: 0; }
+}
+
+/* ─── CO2 CARD ─── */
+.card-co2 {
+  grid-column: 5; grid-row: 4;
+}
+.co2-row {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.co2-row:last-child { border: none; }
+.co2-label { font-size: 0.72rem; color: var(--text2); }
+.co2-val   { font-family: var(--mono); font-size: 0.88rem; color: var(--green); font-weight: 600; }
+
+/* ─── CHARTS ROW ─── */
+.card-chart-power    { grid-column: 1 / 3; grid-row: 2; }
+.card-chart-battery  { grid-column: 3 / 5; grid-row: 2; }
+.card-chart-hourly   { grid-column: 1 / 5; grid-row: 3; }
+
+.chart-header {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 14px;
+}
+.chart-title { font-weight: 700; font-size: 0.82rem; letter-spacing: 0.02em; }
+.chart-tag {
+  font-size: 0.65rem; font-family: var(--mono); padding: 3px 8px;
+  background: var(--bg3); border-radius: 6px; color: var(--text2);
+}
+.chart-wrap { position: relative; }
+
+/* ─── BOTTOM ROW ─── */
+.card-remaining { grid-column: 1 / 3; grid-row: 4; }
+.card-tracking  { grid-column: 3 / 5; grid-row: 4; }
+
+.remaining-big {
+  font-size: 3rem; font-weight: 800; font-family: var(--mono);
+  letter-spacing: -0.05em; color: var(--blue);
+}
+.remaining-sub { font-size: 0.75rem; color: var(--text2); margin-top: 4px; }
+
+/* progress bar */
+.progress-bar-wrap {
+  margin-top: 14px;
+  height: 5px; background: var(--bg3); border-radius: 3px; overflow: hidden;
+}
+.progress-bar-fill {
+  height: 100%; border-radius: 3px;
+  background: linear-gradient(90deg, var(--blue), var(--green));
+  transition: width 0.8s ease;
+  box-shadow: 0 0 8px rgba(17,205,239,0.4);
+}
+
+/* tracking info */
+.tracking-grid {
+  display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px;
+  margin-top: 8px;
+}
+.tracking-item { text-align: center; }
+.tracking-val {
+  font-size: 1.3rem; font-weight: 700; font-family: var(--mono);
+  letter-spacing: -0.03em;
+}
+.tracking-lbl { font-size: 0.65rem; color: var(--text2); margin-top: 3px; text-transform: uppercase; letter-spacing: 0.08em; }
+
+/* ═══════════════════════════════════════════════
+   ANIMATIONS
+═══════════════════════════════════════════════ */
+@keyframes fade-in-up {
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.card { animation: fade-in-up 0.5s ease both; }
+.card:nth-child(1)  { animation-delay: 0.05s; }
+.card:nth-child(2)  { animation-delay: 0.10s; }
+.card:nth-child(3)  { animation-delay: 0.15s; }
+.card:nth-child(4)  { animation-delay: 0.20s; }
+.card:nth-child(5)  { animation-delay: 0.25s; }
+.card:nth-child(6)  { animation-delay: 0.30s; }
+.card:nth-child(7)  { animation-delay: 0.35s; }
+.card:nth-child(8)  { animation-delay: 0.40s; }
+.card:nth-child(9)  { animation-delay: 0.45s; }
+.card:nth-child(10) { animation-delay: 0.50s; }
+
+/* value flash on update */
+.flash { animation: value-flash 0.4s ease; }
+@keyframes value-flash {
+  0%   { color: var(--solar); }
+  100% { color: inherit; }
+}
+
+/* ═══════════════════════════════════════════════
+   RESPONSIVE
+═══════════════════════════════════════════════ */
+@media (max-width: 1100px) {
+  main {
+    grid-template-columns: 1fr 1fr 1fr;
+    grid-template-rows: auto;
+  }
+  .card-voltage, .card-current, .card-power, .card-energy { grid-column: auto; grid-row: auto; }
+  .card-battery  { grid-column: 1 / 4; grid-row: auto; flex-direction: row; flex-wrap: wrap; }
+  .card-sun      { grid-column: 1 / 2; grid-row: auto; }
+  .card-co2      { grid-column: 2 / 4; grid-row: auto; }
+  .card-chart-power   { grid-column: 1 / 4; }
+  .card-chart-battery { grid-column: 1 / 4; }
+  .card-chart-hourly  { grid-column: 1 / 4; }
+  .card-remaining     { grid-column: 1 / 4; }
+  .card-tracking      { grid-column: 1 / 4; }
+}
+@media (max-width: 700px) {
+  main { grid-template-columns: 1fr 1fr; padding: 14px; }
+  .card-battery, .card-chart-power, .card-chart-battery,
+  .card-chart-hourly, .card-remaining, .card-tracking,
+  .card-sun, .card-co2 { grid-column: 1 / 3; }
+  header { padding: 0 16px; }
+  .header-time { display: none; }
+}
+</style>
+</head>
+<body>
+
+<div class="layout">
+<!-- ═══ HEADER ═════════════════════════════════════ -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">☀</div>
+    SolarOS
+  </div>
+  <div class="header-right">
+    <span class="sim-badge" id="simBadge">SIMULATION MODE</span>
+    <div class="status-pill">
+      <div class="status-dot"></div>
+      Live
+    </div>
+    <span class="header-time" id="headerTime">--:--:--</span>
+  </div>
+</header>
+
+<!-- ═══ MAIN ════════════════════════════════════════ -->
+<main>
+
+  <!-- ── Voltage ── -->
+  <div class="card card-voltage">
+    <div class="accent"></div>
+    <div class="accent accent-glow"></div>
+    <span class="card-icon">⚡</span>
+    <div class="card-label">Voltage</div>
+    <div class="card-value" id="valVoltage">–<span class="card-unit">V</span></div>
+    <div class="card-sub" id="subVoltage">Battery terminal</div>
+  </div>
+
+  <!-- ── Current ── -->
+  <div class="card card-current">
+    <div class="accent"></div>
+    <div class="accent accent-glow"></div>
+    <span class="card-icon">〰</span>
+    <div class="card-label">Current</div>
+    <div class="card-value" id="valCurrent">–<span class="card-unit">A</span></div>
+    <div class="card-sub" id="subCurrent">From panel</div>
+  </div>
+
+  <!-- ── Power ── -->
+  <div class="card card-power">
+    <div class="accent"></div>
+    <div class="accent accent-glow"></div>
+    <span class="card-icon">◈</span>
+    <div class="card-label">Power</div>
+    <div class="card-value" id="valPower">–<span class="card-unit">W</span></div>
+    <div class="card-sub" id="subPower">Instantaneous</div>
+  </div>
+
+  <!-- ── Energy ── -->
+  <div class="card card-energy">
+    <div class="accent"></div>
+    <div class="accent accent-glow"></div>
+    <span class="card-icon">◉</span>
+    <div class="card-label">Total Energy</div>
+    <div class="card-value" id="valEnergy">–<span class="card-unit">Wh</span></div>
+    <div class="card-sub" id="subEnergy">0.000 kWh generated</div>
+  </div>
+
+  <!-- ── Battery ── -->
+  <div class="card card-battery">
+    <div class="card-label">Battery Status</div>
+
+    <div class="battery-wrap">
+      <div class="battery-svg-wrap">
+        <svg viewBox="0 0 80 160" fill="none" xmlns="http://www.w3.org/2000/svg" id="batterySVG">
+          <!-- terminal nub -->
+          <rect x="28" y="2" width="24" height="10" rx="4" fill="rgba(255,255,255,0.12)"/>
+          <!-- body outline -->
+          <rect x="4" y="11" width="72" height="142" rx="10"
+                fill="rgba(255,255,255,0.04)"
+                stroke="rgba(255,255,255,0.15)" stroke-width="1.5"/>
+          <!-- fill (animated by JS) -->
+          <clipPath id="battClip">
+            <rect id="battClipRect" x="4" y="11" width="72" height="142" rx="10"/>
+          </clipPath>
+          <rect id="battFill" x="4" y="11" width="72" height="142" rx="10"
+                clip-path="url(#battClip)" fill="var(--green)" opacity="0.85"/>
+          <!-- shine -->
+          <rect x="10" y="18" width="14" height="60" rx="4"
+                fill="rgba(255,255,255,0.06)"/>
+          <!-- bolt icon -->
+          <text x="40" y="92" text-anchor="middle" dominant-baseline="middle"
+                font-size="28" fill="rgba(255,255,255,0.8)">⚡</text>
+          <!-- segments -->
+          <line x1="4" y1="58"  x2="76" y2="58"  stroke="rgba(255,255,255,0.06)" stroke-width="1"/>
+          <line x1="4" y1="105" x2="76" y2="105" stroke="rgba(255,255,255,0.06)" stroke-width="1"/>
+        </svg>
+      </div>
+
+      <div class="battery-big-num" id="battPct">–%</div>
+    </div>
+
+    <div class="batt-info-grid">
+      <div class="batt-info-item">
+        <div class="batt-info-label">Voltage</div>
+        <div class="batt-info-val" id="battV">–V</div>
+      </div>
+      <div class="batt-info-item">
+        <div class="batt-info-label">ETA</div>
+        <div class="batt-info-val" id="battETA">–h</div>
+      </div>
+      <div class="batt-info-item">
+        <div class="batt-info-label">Current</div>
+        <div class="batt-info-val" id="battA">–A</div>
+      </div>
+      <div class="batt-info-item">
+        <div class="batt-info-label">Power</div>
+        <div class="batt-info-val" id="battW">–W</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Power chart ── -->
+  <div class="card card-chart-power">
+    <div class="chart-header">
+      <span class="chart-title">Power Output</span>
+      <span class="chart-tag" id="tagPowerNow">– W</span>
+    </div>
+    <div class="chart-wrap"><canvas id="chartPower" height="110"></canvas></div>
+  </div>
+
+  <!-- ── Battery % chart ── -->
+  <div class="card card-chart-battery">
+    <div class="chart-header">
+      <span class="chart-title">Battery Level</span>
+      <span class="chart-tag" id="tagBattNow">– %</span>
+    </div>
+    <div class="chart-wrap"><canvas id="chartBattery" height="110"></canvas></div>
+  </div>
+
+  <!-- ── Hourly energy chart ── -->
+  <div class="card card-chart-hourly">
+    <div class="chart-header">
+      <span class="chart-title">Hourly Energy Generation</span>
+      <span class="chart-tag">Wh per hour · last 24 h</span>
+    </div>
+    <div class="chart-wrap"><canvas id="chartHourly" height="90"></canvas></div>
+  </div>
+
+  <!-- ── Sun tracker ── -->
+  <div class="card card-sun">
+    <div class="card-label">Sun Position · astronomical (local time)</div>
+    <div class="sun-tracker" id="sunTracker">
+      <div class="sun-tracker-grid"></div>
+      <div class="sun-crosshair-h"></div>
+      <div class="sun-crosshair-v"></div>
+      <div class="sun-dot" id="sunDot">
+        <div class="sun-dot-ring"></div>
+      </div>
+    </div>
+    <div class="card-sub" id="sunCoords" style="margin-top:8px">El — &nbsp;|&nbsp; Az —</div>
+  </div>
+
+  <!-- ── CO2 ── -->
+  <div class="card card-co2">
+    <div class="card-label">🌱 Carbon Savings</div>
+    <div class="co2-row">
+      <span class="co2-label">This hour</span>
+      <span class="co2-val" id="co2Hour">– g</span>
+    </div>
+    <div class="co2-row">
+      <span class="co2-label">Today total</span>
+      <span class="co2-val" id="co2Total">– g</span>
+    </div>
+    <div class="co2-row">
+      <span class="co2-label">Energy today</span>
+      <span class="co2-val" id="energyKwh">– kWh</span>
+    </div>
+    <div class="co2-row">
+      <span class="co2-label">CO₂ factor</span>
+      <span class="co2-val">0.82 kg/kWh</span>
+    </div>
+  </div>
+
+  <!-- ── Remaining time ── -->
+  <div class="card card-remaining">
+    <div class="card-label">Estimated Remaining Time</div>
+    <div class="remaining-big" id="etaHours">–<span style="font-size:1.2rem;color:var(--text2)">h</span></div>
+    <div class="remaining-sub" id="etaSub">Based on current power draw</div>
+    <div class="progress-bar-wrap">
+      <div class="progress-bar-fill" id="etaBar" style="width:50%"></div>
+    </div>
+  </div>
+
+  <!-- ── Tracking summary ── -->
+  <div class="card card-tracking">
+    <div class="card-label">Solar Tracking Summary</div>
+    <div class="tracking-grid">
+      <div class="tracking-item">
+        <div class="tracking-val" id="trX" style="color:var(--solar)">–</div>
+        <div class="tracking-lbl">Elevation</div>
+      </div>
+      <div class="tracking-item">
+        <div class="tracking-val" id="trY" style="color:var(--solar)">–</div>
+        <div class="tracking-lbl">Azimuth</div>
+      </div>
+      <div class="tracking-item">
+        <div class="tracking-val" id="trAngle" style="color:var(--blue)">–°</div>
+        <div class="tracking-lbl">Zenith</div>
+      </div>
+      <div class="tracking-item">
+        <div class="tracking-val" id="trEff" style="color:var(--green)">–%</div>
+        <div class="tracking-lbl">Efficiency</div>
+      </div>
+      <div class="tracking-item">
+        <div class="tracking-val" id="trPeak" style="color:var(--purple)">–W</div>
+        <div class="tracking-lbl">Peak Power</div>
+      </div>
+      <div class="tracking-item">
+        <div class="tracking-val" id="trSamples" style="color:var(--text2)">–</div>
+        <div class="tracking-lbl">Samples</div>
+      </div>
+    </div>
+  </div>
+
+</main>
+</div>
+
+<!-- ═══════════════════════════════════════════════
+     JAVASCRIPT
+═══════════════════════════════════════════════ -->
+<script>
+const API = 'http://' + location.hostname + ':5000';
+let peakPower = 0, sampleCount = 0;
+
+/* ─ Chart defaults ─ */
+Chart.defaults.color = '#7a8fa6';
+Chart.defaults.font.family = "'JetBrains Mono', monospace";
+Chart.defaults.font.size = 11;
+
+function mkLine(id, color, label) {
+  const ctx = document.getElementById(id).getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 0, 110);
+  grad.addColorStop(0, color + '55');
+  grad.addColorStop(1, color + '00');
+  return new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [{
+        label, data: [],
+        borderColor: color,
+        backgroundColor: grad,
+        borderWidth: 2,
+        pointRadius: 0, pointHoverRadius: 3,
+        fill: true, tension: 0.4,
+      }]
+    },
+    options: {
+      animation: false, responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { display: false }, tooltip: { backgroundColor: '#1a2430', borderColor: '#2a3a4a', borderWidth: 1, cornerRadius: 8 } },
+      scales: {
+        x: { grid: { color: 'rgba(255,255,255,0.04)', drawBorder: false }, ticks: { maxTicksLimit: 6, maxRotation: 0 } },
+        y: { grid: { color: 'rgba(255,255,255,0.04)', drawBorder: false }, ticks: { maxTicksLimit: 5 } }
+      }
+    }
+  });
+}
+
+function mkBar(id) {
+  const ctx = document.getElementById(id).getContext('2d');
+  return new Chart(ctx, {
+    type: 'bar',
+    data: { labels: [], datasets: [{ data: [], backgroundColor: [], borderRadius: 5, borderSkipped: false }] },
+    options: {
+      animation: { duration: 400 }, responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: { backgroundColor: '#1a2430', borderColor: '#2a3a4a', borderWidth: 1, cornerRadius: 8 } },
+      scales: {
+        x: { grid: { display: false }, ticks: { maxTicksLimit: 8, maxRotation: 45 } },
+        y: { grid: { color: 'rgba(255,255,255,0.04)', drawBorder: false }, ticks: { maxTicksLimit: 5 } }
+      }
+    }
+  });
+}
+
+const chartPower   = mkLine('chartPower',   '#2dce89', 'Power (W)');
+const chartBattery = mkLine('chartBattery', '#11cdef', 'Battery (%)');
+const chartHourly  = mkBar('chartHourly');
+
+/* ─ Push to rolling chart (max 120 pts) ─ */
+function pushLine(chart, label, value) {
+  chart.data.labels.push(label);
+  chart.data.datasets[0].data.push(value);
+  if (chart.data.labels.length > 120) {
+    chart.data.labels.shift();
+    chart.data.datasets[0].data.shift();
+  }
+  chart.update('none');
+}
+
+/* ─ Battery SVG ─ */
+function updateBatterySVG(pct) {
+  const fill   = document.getElementById('battFill');
+  const bodyH  = 142, bodyY = 11;
+  const fillH  = bodyH * (pct / 100);
+  const fillY  = bodyY + bodyH - fillH;
+  fill.setAttribute('y', fillY);
+  fill.setAttribute('height', fillH);
+  const color  = pct > 60 ? '#2dce89' : pct > 25 ? '#ffd600' : '#f5365c';
+  fill.setAttribute('fill', color);
+  document.getElementById('battPct').style.color = color;
+}
+
+/* ─ Flash helper ─ */
+function flash(el) {
+  el.classList.remove('flash');
+  void el.offsetWidth;
+  el.classList.add('flash');
+}
+
+/* ─── LIVE DATA ─── */
+async function fetchLive() {
+  try {
+    const r = await fetch(API + '/api/live');
+    const d = await r.json();
+    sampleCount++;
+
+    if (d.power > peakPower) peakPower = d.power;
+
+    /* Header */
+    document.getElementById('simBadge').classList.toggle('visible', !d.hardware_mode);
+
+    /* Metric cards */
+    const vV = document.getElementById('valVoltage');
+    vV.innerHTML = d.voltage.toFixed(2) + '<span class="card-unit">V</span>';
+    flash(vV);
+    document.getElementById('valCurrent').innerHTML  = d.current.toFixed(3) + '<span class="card-unit">A</span>';
+    document.getElementById('valPower').innerHTML    = d.power.toFixed(1) + '<span class="card-unit">W</span>';
+    document.getElementById('valEnergy').innerHTML   = d.total_energy_wh.toFixed(2) + '<span class="card-unit">Wh</span>';
+    document.getElementById('subEnergy').textContent = d.total_energy_kwh.toFixed(4) + ' kWh generated';
+
+    /* Battery */
+    updateBatterySVG(d.battery_pct);
+    document.getElementById('battPct').textContent  = d.battery_pct.toFixed(1) + '%';
+    document.getElementById('battV').textContent    = d.voltage.toFixed(2) + 'V';
+    document.getElementById('battA').textContent    = d.current.toFixed(2) + 'A';
+    document.getElementById('battW').textContent    = d.power.toFixed(1) + 'W';
+    const etaH = d.remaining_time_h < 100 ? d.remaining_time_h.toFixed(1) : '∞';
+    document.getElementById('battETA').textContent  = etaH + 'h';
+
+    /* Charts */
+    const ts = new Date(d.timestamp).toLocaleTimeString('en', { hour12: false });
+    pushLine(chartPower,   ts, d.power);
+    pushLine(chartBattery, ts, d.battery_pct);
+    document.getElementById('tagPowerNow').textContent = d.power.toFixed(1) + ' W';
+    document.getElementById('tagBattNow').textContent  = d.battery_pct.toFixed(1) + ' %';
+
+    /* Sun tracker (daytime only — server uses lat/lon + clock) */
+    const dot = document.getElementById('sunDot');
+    if (d.sun_visible) {
+      dot.classList.remove('sun-down');
+      const pctX = d.sun_x / 32767;
+      const pctY = d.sun_y / 32767;
+      dot.style.left = (pctX * 100) + '%';
+      dot.style.top  = (pctY * 100) + '%';
+      document.getElementById('sunCoords').innerHTML =
+        'El ' + Number(d.sun_elevation).toFixed(1) + '° &nbsp;|&nbsp; Az ' + Number(d.sun_azimuth).toFixed(0) + '°';
+    } else {
+      dot.classList.add('sun-down');
+      document.getElementById('sunCoords').innerHTML =
+        '<span style="color:var(--text3)">Night — sun below horizon</span>';
+    }
+
+    /* CO2 */
+    const co2H = d.co2_saved_hour  * 1000; // kg → g
+    const co2T = d.co2_saved_total * 1000;
+    document.getElementById('co2Hour').textContent  = co2H.toFixed(1) + ' g';
+    document.getElementById('co2Total').textContent = co2T >= 1000 ? (co2T/1000).toFixed(3)+' kg' : co2T.toFixed(1)+' g';
+    document.getElementById('energyKwh').textContent = d.total_energy_kwh.toFixed(4) + ' kWh';
+
+    /* Remaining */
+    document.getElementById('etaHours').innerHTML = etaH + '<span style="font-size:1.2rem;color:var(--text2)">h</span>';
+    document.getElementById('etaSub').textContent = d.power < 0.1
+      ? 'No load detected'
+      : 'At current ' + d.power.toFixed(1) + ' W draw';
+    const barW = Math.min(100, d.battery_pct);
+    document.getElementById('etaBar').style.width = barW + '%';
+
+    /* Tracking summary */
+    const eff   = d.power > 0 ? Math.min(100, (d.power / Math.max(peakPower, 1)) * 100) : 0;
+    if (d.sun_visible) {
+      const el = Number(d.sun_elevation);
+      const az = Number(d.sun_azimuth);
+      document.getElementById('trX').textContent      = el.toFixed(1) + '°';
+      document.getElementById('trY').textContent      = az.toFixed(0) + '°';
+      document.getElementById('trAngle').textContent  = (90 - el).toFixed(1) + '°';
+    } else {
+      document.getElementById('trX').textContent      = '—';
+      document.getElementById('trY').textContent      = '—';
+      document.getElementById('trAngle').textContent  = '—';
+    }
+    document.getElementById('trEff').textContent    = eff.toFixed(1) + '%';
+    document.getElementById('trPeak').textContent   = peakPower.toFixed(1) + 'W';
+    document.getElementById('trSamples').textContent= sampleCount;
+
+  } catch (e) {
+    console.error('Live fetch error:', e);
+  }
+}
+
+/* ─── HOURLY DATA ─── */
+async function fetchHourly() {
+  try {
+    const r = await fetch(API + '/api/hourly');
+    const d = await r.json();
+    const maxE = Math.max(...d.energy, 1);
+    chartHourly.data.labels = d.labels;
+    chartHourly.data.datasets[0].data = d.energy;
+    chartHourly.data.datasets[0].backgroundColor = d.energy.map(e => {
+      const t = e / maxE;
+      const r2 = Math.round(17  + t * (245 - 17));
+      const g  = Math.round(205 + t * (166 - 205));
+      const b  = Math.round(239 + t * (35 - 239));
+      return `rgba(${r2},${g},${b},0.75)`;
+    });
+    chartHourly.update();
+  } catch(e) {}
+}
+
+/* ─── CLOCK ─── */
+function updateClock() {
+  document.getElementById('headerTime').textContent =
+    new Date().toLocaleTimeString('en', { hour12: false });
+}
+
+/* ─── BOOTSTRAP ─── */
+fetchLive();
+fetchHourly();
+setInterval(fetchLive,   1000);
+setInterval(fetchHourly, 30000);
+setInterval(updateClock, 1000);
+updateClock();
+</script>
+</body>
+</html>
