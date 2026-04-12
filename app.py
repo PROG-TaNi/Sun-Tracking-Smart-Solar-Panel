@@ -39,21 +39,20 @@ from flask_cors import CORS
 
 _BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-# ─── Real ADS1115 reads — commented out for demo (random simulate_data only) ─
-# Uncomment the block below and set HARDWARE_MODE from it when sensors are wired.
-# try:
-#     import board
-#     import busio
-#     import adafruit_ads1x15.ads1115 as ADS
-#     from adafruit_ads1x15.analog_in import AnalogIn
-#     HARDWARE_MODE = True
-#     print("[INFO] Hardware mode: ADS1115 detected.")
-# except ImportError:
-#     HARDWARE_MODE = False
-#     print("[INFO] Simulation mode: ADS1115 not found. Using simulated data.")
+# ─── Hardware Mode Detection ─────────────────────────────────────────────────
+# Set to True to read from Arduino via Serial, False for simulation
+HARDWARE_MODE = os.environ.get("HARDWARE_MODE", "").lower() in ("1", "true", "yes")
 
-HARDWARE_MODE = False
-print("[INFO] Demo mode: random voltage/current — restore ADS1115 block above for real readings.")
+if HARDWARE_MODE:
+    try:
+        import serial
+        print("[INFO] Hardware mode: Will read from Arduino via Serial.")
+    except ImportError:
+        HARDWARE_MODE = False
+        print("[WARN] pyserial not installed. Run: pip install pyserial")
+        print("[INFO] Falling back to simulation mode.")
+else:
+    print("[INFO] Simulation mode: Using random data. Set HARDWARE_MODE=1 to use Arduino.")
 
 # ─── Constants ────────────────────────────────────────────────────────────────
 BATTERY_CAPACITY_WH   = 100.0   # Wh — change to your pack capacity
@@ -177,35 +176,74 @@ state = {
     "last_update":       time.time(),
 }
 
-# ─── Hardware reader (used only when HARDWARE_MODE is True) ──────────────────
+# ─── Hardware reader (Arduino via Serial) ────────────────────────────────────
 def init_hardware():
+    """Initialize serial connection to Arduino."""
     if not HARDWARE_MODE:
+        return None
+    
+    # Try common serial ports for Arduino
+    # Linux/Raspberry Pi: /dev/ttyUSB0, /dev/ttyACM0
+    # Windows: COM3, COM4, etc.
+    # macOS: /dev/cu.usbmodem*, /dev/cu.usbserial*
+    
+    serial_port = os.environ.get("ARDUINO_PORT", "/dev/ttyUSB0")
+    baud_rate = int(os.environ.get("ARDUINO_BAUD", "9600"))
+    
+    try:
+        import serial
+        ser = serial.Serial(serial_port, baud_rate, timeout=2)
+        time.sleep(2)  # Wait for Arduino to reset after serial connection
+        
+        # Wait for Arduino ready signal
+        for _ in range(10):
+            line = ser.readline().decode('utf-8', errors='ignore').strip()
+            if line == "ARDUINO_READY":
+                print(f"[INFO] Arduino connected on {serial_port} at {baud_rate} baud")
+                return ser
+            time.sleep(0.5)
+        
+        print(f"[INFO] Arduino connected on {serial_port} (no ready signal)")
+        return ser
+        
+    except Exception as e:
+        print(f"[ERROR] Failed to connect to Arduino on {serial_port}: {e}")
+        print("[INFO] Set ARDUINO_PORT env variable if using different port")
+        print("[INFO] Common ports: /dev/ttyUSB0, /dev/ttyACM0 (Linux), COM3 (Windows)")
+        return None
+
+
+def read_hardware(ser):
+    """Read voltage and current from Arduino via Serial."""
+    if ser is None:
         return None, None
-    # Requires: import board, busio, ADS, AnalogIn (see commented block at top)
-    i2c = busio.I2C(board.SCL, board.SDA)
-    ads = ADS.ADS1115(i2c)
-    ads.gain = 1
-    channels = {
-        "voltage":  AnalogIn(ads, ADS.P0),
-        "current":  AnalogIn(ads, ADS.P1),
-        "photo_x":  AnalogIn(ads, ADS.P2),
-        "photo_y":  AnalogIn(ads, ADS.P3),
-    }
-    return ads, channels
-
-
-def read_hardware(channels):
-    """Read real sensor values from ADS1115 (unused while demo forces simulate_data only)."""
-    VOLTAGE_RATIO = 5.0
-    voltage = channels["voltage"].voltage * VOLTAGE_RATIO
-
-    raw_current_v = channels["current"].voltage
-    current = (raw_current_v - 2.5) / 0.185
-
-    sun_x = channels["photo_x"].value
-    sun_y = channels["photo_y"].value
-
-    return voltage, max(0.0, current), sun_x, sun_y
+    
+    try:
+        # Read line from Arduino (format: "voltage,current")
+        line = ser.readline().decode('utf-8', errors='ignore').strip()
+        
+        if not line or ',' not in line:
+            return None, None
+        
+        parts = line.split(',')
+        if len(parts) != 2:
+            return None, None
+        
+        voltage = float(parts[0])
+        current = float(parts[1])
+        
+        # Sanity checks
+        voltage = max(0.0, min(30.0, voltage))  # 0-30V range
+        current = max(0.0, min(50.0, current))  # 0-50A range
+        
+        return voltage, current
+        
+    except (ValueError, UnicodeDecodeError) as e:
+        # Invalid data, return None to skip this reading
+        return None, None
+    except Exception as e:
+        print(f"[ERROR] Serial read error: {e}")
+        return None, None
 
 def simulate_data(t):
     """Demo data: random voltage/current in believable ranges (no ADC)."""
@@ -219,7 +257,7 @@ def simulate_data(t):
 
 # ─── Background sampling thread ──────────────────────────────────────────────
 def sensor_loop():
-    _, channels = init_hardware()
+    serial_conn = init_hardware()
     start_time   = time.time()
     last_hour    = datetime.now().hour
     lcd = _init_grove_lcd()
@@ -237,12 +275,16 @@ def sensor_loop():
         t = time.time() - start_time
         now = datetime.now()
 
-        # Real ADC (only when HARDWARE_MODE True — uncomment import block at top first):
-        # if HARDWARE_MODE:
-        #     voltage, current, _, _ = read_hardware(channels)
-        # else:
-        #     voltage, current = simulate_data(t)
-        voltage, current = simulate_data(t)
+        # Read from Arduino or simulate
+        if HARDWARE_MODE and serial_conn is not None:
+            voltage, current = read_hardware(serial_conn)
+            # If read failed, use last known values or skip
+            if voltage is None or current is None:
+                time.sleep(0.1)
+                continue
+        else:
+            voltage, current = simulate_data(t)
+            
         sun_x, sun_y, sun_vis, sun_el, sun_az = sun_tracker_layout(now)
 
         power        = voltage * current                              # Watts

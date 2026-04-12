@@ -1,0 +1,515 @@
+╔══════════════════════════════════════════════════════════════════════════════╗
+║                    SOLAR BATTERY MONITOR - WIRING DIAGRAM                    ║
+║                          Complete Connection Guide                           ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                          SYSTEM OVERVIEW                                     │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+    Solar Panel          Battery (12V)           Load Device
+        │                    │                        │
+        └────────────────────┴────────────────────────┘
+                             │
+                    ┌────────┴────────┐
+                    │                 │
+              Voltage Sensor    Current Sensor
+                    │                 │
+                    └────────┬────────┘
+                             │
+                        Arduino UNO
+                             │
+                         (USB Cable)
+                             │
+                      Raspberry Pi ──────▶ Grove LCD (optional)
+                             │
+                      Web Dashboard
+                    (Port 5000 HTTP)
+
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                    PART 1: BATTERY TO SENSORS                                │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+┌──────────────────────────────────────────────────────────────────────────┐
+│                           12V BATTERY                                     │
+│                                                                           │
+│                    ┌─────────────────────┐                               │
+│                    │                     │                               │
+│                    │   (+)         (-)   │                               │
+│                    └──┬──────────────┬───┘                               │
+│                       │              │                                   │
+└───────────────────────┼──────────────┼───────────────────────────────────┘
+                        │              │
+                        │ RED          │ BLACK
+                        │ WIRE         │ WIRE
+                        │              │
+        ┌───────────────▼──────┐       │
+        │  VOLTAGE SENSOR      │       │
+        │  ┌────────────────┐  │       │
+        │  │ INPUT SIDE     │  │       │
+        │  │  + Terminal    │◀─┘       │
+        │  │  - Terminal    │◀─────────┘
+        │  └────────────────┘  │
+        │                      │
+        │  ┌────────────────┐  │
+        │  │ OUTPUT SIDE    │  │
+        │  │  VCC  (5V)     │──┼──────────────┐
+        │  │  GND  (GND)    │──┼──────────┐   │
+        │  │  S    (Signal) │──┼──────┐   │   │
+        │  └────────────────┘  │      │   │   │
+        └──────────────────────┘      │   │   │
+                                      │   │   │
+                                      │   │   │
+        ┌──────────────────────┐      │   │   │
+        │  CURRENT SENSOR      │      │   │   │
+        │  (ACS712)            │      │   │   │
+        │  ┌────────────────┐  │      │   │   │
+        │  │ POWER SIDE     │  │      │   │   │
+        │  │  VCC  (5V)     │──┼──────┼───┼───┤
+        │  │  GND  (GND)    │──┼──────┼───┤   │
+        │  │  OUT  (Signal) │──┼──────┤   │   │
+        │  └────────────────┘  │      │   │   │
+        │                      │      │   │   │
+        │  ┌────────────────┐  │      │   │   │
+        │  │ CURRENT PATH   │  │      │   │   │
+        │  │  IN Terminal   │◀─┼──────┼───┼───┼─── Battery (+) Terminal
+        │  │  OUT Terminal  │──┼──────┼───┼───┼─── To Load (+) Terminal
+        │  └────────────────┘  │      │   │   │
+        └──────────────────────┘      │   │   │
+                                      │   │   │
+                                      │   │   │
+                                      │   │   │
+                                      │   │   │
+                                      │   │   │
+                                      ▼   ▼   ▼
+                            ┌─────────────────────────┐
+                            │     ARDUINO UNO         │
+                            │                         │
+                            │  A0  ◀──────────────────┤ Current Sensor OUT
+                            │  A1  ◀──────────────────┤ Voltage Sensor S
+                            │  5V  ────────────────┬──┤ Both Sensors VCC
+                            │  GND ────────────────┴──┤ Both Sensors GND
+                            │                         │
+                            └─────────────────────────┘
+
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                    PART 2: ARDUINO CONNECTIONS                               │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+                        ┌─────────────────────────┐
+                        │     ARDUINO UNO         │
+                        │                         │
+                        │  ┌───────────────────┐  │
+                        │  │  ANALOG INPUTS    │  │
+                        │  │                   │  │
+    Current Sensor ─────┼──│  A0  ◀─ ACS712   │  │
+    Voltage Sensor ─────┼──│  A1  ◀─ V-Sensor │  │
+                        │  │  A2               │  │
+                        │  │  A3               │  │
+                        │  │  A4               │  │
+                        │  │  A5               │  │
+                        │  └───────────────────┘  │
+                        │                         │
+                        │  ┌───────────────────┐  │
+                        │  │  POWER PINS       │  │
+                        │  │                   │  │
+    To Both Sensors ────┼──│  5V  ──┬─────────┼──┤
+                        │  │        │          │  │
+    Common Ground ──────┼──│  GND ──┴─────────┼──┤
+                        │  │                   │  │
+                        │  └───────────────────┘  │
+                        │                         │
+                        │  ┌───────────────────┐  │
+                        │  │  USB PORT         │  │
+                        │  │                   │  │
+                        │  │  [USB Type B]     │  │
+                        │  │       │           │  │
+                        │  └───────┼───────────┘  │
+                        │          │              │
+                        └──────────┼──────────────┘
+                                   │
+                                   │ USB Cable
+                                   │ (Type A to Type B)
+                                   │
+                                   ▼
+                        ┌──────────────────────────┐
+                        │   RASPBERRY PI           │
+                        │                          │
+                        │   ┌──────────────────┐   │
+                        │   │  USB PORT        │   │
+                        │   │  [USB Type A]    │   │
+                        │   └──────────────────┘   │
+                        │                          │
+                        └──────────────────────────┘
+
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│              PART 3: RASPBERRY PI CONNECTIONS (OPTIONAL LCD)                 │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+                    ┌────────────────────────────────────┐
+                    │      RASPBERRY PI (40-pin)         │
+                    │                                    │
+                    │  Pin 1  ──── 3.3V  ────────────────┼──┐
+                    │  Pin 2  ──── 5V                    │  │
+                    │  Pin 3  ──── GPIO2 (SDA) ──────────┼──┼──┐
+                    │  Pin 4  ──── 5V                    │  │  │
+                    │  Pin 5  ──── GPIO3 (SCL) ──────────┼──┼──┼──┐
+                    │  Pin 6  ──── GND ──────────────────┼──┼──┼──┼──┐
+                    │  Pin 7  ──── GPIO4                 │  │  │  │  │
+                    │  ...                               │  │  │  │  │
+                    │  Pin 39 ──── GND                   │  │  │  │  │
+                    │  Pin 40 ──── GPIO21                │  │  │  │  │
+                    │                                    │  │  │  │  │
+                    │  ┌──────────────────┐              │  │  │  │  │
+                    │  │  USB PORTS       │              │  │  │  │  │
+                    │  │  [USB] [USB]     │              │  │  │  │  │
+                    │  │    ▲              │              │  │  │  │  │
+                    │  └────┼──────────────┘              │  │  │  │  │
+                    │       │                             │  │  │  │  │
+                    └───────┼─────────────────────────────┘  │  │  │  │
+                            │                                │  │  │  │
+                            │ From Arduino                   │  │  │  │
+                            │                                │  │  │  │
+                            │                                │  │  │  │
+                            │                                │  │  │  │
+                            │                                │  │  │  │
+                            │                                ▼  ▼  ▼  ▼
+                            │                    ┌────────────────────────┐
+                            │                    │   GROVE LCD RGB        │
+                            │                    │                        │
+                            │                    │  ┌──────────────────┐  │
+                            │                    │  │  4-Pin Connector │  │
+                            │                    │  │                  │  │
+                            │                    │  │  VCC (Red)    ◀──┼──┘ Pin 1 (3.3V)
+                            │                    │  │  GND (Black)  ◀──┼──── Pin 6 (GND)
+                            │                    │  │  SDA (White)  ◀──┼──── Pin 3 (GPIO2)
+                            │                    │  │  SCL (Yellow) ◀──┼──── Pin 5 (GPIO3)
+                            │                    │  │                  │  │
+                            │                    │  └──────────────────┘  │
+                            │                    │                        │
+                            │                    │  ┌──────────────────┐  │
+                            │                    │  │  16x2 LCD        │  │
+                            │                    │  │  RGB Backlight   │  │
+                            │                    │  └──────────────────┘  │
+                            │                    │                        │
+                            │                    └────────────────────────┘
+                            │
+                            │
+                            └─── Arduino USB Connection
+
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                    COMPLETE SYSTEM WIRING                                    │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+                            ┌─────────────┐
+                            │   BATTERY   │
+                            │     12V     │
+                            └──┬───────┬──┘
+                               │       │
+                               │ +     │ -
+                               │       │
+                ┌──────────────┤       └──────────────┐
+                │              │                      │
+                │              │                      │
+        ┌───────▼──────┐       │              ┌───────▼──────┐
+        │   Voltage    │       │              │   Current    │
+        │   Sensor     │       │              │   Sensor     │
+        │   Module     │       │              │   ACS712     │
+        │              │       │              │              │
+        │  + Input ◀───┘       │              │  IN  ◀───────┘
+        │  - Input ◀───────────┘              │  OUT ────────┐
+        │              │                      │              │
+        │  VCC ────────┼──────────────────────┼─ VCC         │
+        │  GND ────────┼──────────────────────┼─ GND         │
+        │  S   ────────┼──────┐               │  OUT ────┐   │
+        └──────────────┘      │               └──────────┼───┘
+                              │                          │
+                              │                          │
+                              │                          │
+                        ┌─────▼──────────────────────────▼─────┐
+                        │         ARDUINO UNO                  │
+                        │                                      │
+                        │  A1 ◀─ Voltage Sensor Signal         │
+                        │  A0 ◀─ Current Sensor Signal         │
+                        │  5V ──▶ Both Sensors Power           │
+                        │  GND ─▶ Both Sensors Ground          │
+                        │                                      │
+                        │  USB ─────────────────────┐          │
+                        └───────────────────────────┼──────────┘
+                                                    │
+                                                    │ USB Cable
+                                                    │
+                        ┌───────────────────────────▼──────────┐
+                        │       RASPBERRY PI                   │
+                        │                                      │
+                        │  USB ◀─ Arduino Connection           │
+                        │                                      │
+                        │  Pin 1  (3.3V) ──┐                   │
+                        │  Pin 3  (SDA)  ──┼──┐                │
+                        │  Pin 5  (SCL)  ──┼──┼──┐             │
+                        │  Pin 6  (GND)  ──┼──┼──┼──┐          │
+                        │                  │  │  │  │          │
+                        └──────────────────┼──┼──┼──┼──────────┘
+                                           │  │  │  │
+                                           │  │  │  │
+                                    ┌──────▼──▼──▼──▼──────┐
+                                    │   GROVE LCD RGB      │
+                                    │   (Optional)         │
+                                    │                      │
+                                    │  VCC ◀─ 3.3V         │
+                                    │  SDA ◀─ GPIO2        │
+                                    │  SCL ◀─ GPIO3        │
+                                    │  GND ◀─ GND          │
+                                    │                      │
+                                    │  ┌────────────────┐  │
+                                    │  │ V 12.45 V      │  │
+                                    │  │ Bat 81.2 %     │  │
+                                    │  └────────────────┘  │
+                                    └──────────────────────┘
+                                               │
+                                               │ I2C Bus
+                                               │ (0x3e, 0x62)
+                                               │
+                                    ┌──────────▼───────────┐
+                                    │   WEB DASHBOARD      │
+                                    │   Port 5000          │
+                                    │                      │
+                                    │  http://pi:5000      │
+                                    └──────────────────────┘
+
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                    SENSOR DETAIL: VOLTAGE SENSOR                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+    ┌────────────────────────────────────────────────┐
+    │         VOLTAGE SENSOR MODULE                  │
+    │         (0-25V Input Range)                    │
+    │                                                │
+    │  ┌──────────────────────────────────────────┐  │
+    │  │  INPUT SIDE (High Voltage)               │  │
+    │  │                                          │  │
+    │  │    +  ◀─────────────────────────────────┼──┼─── Battery (+) 12V
+    │  │                                          │  │
+    │  │    -  ◀─────────────────────────────────┼──┼─── Battery (-) GND
+    │  │                                          │  │
+    │  └──────────────────────────────────────────┘  │
+    │                                                │
+    │         ┌────────────────┐                     │
+    │         │ Voltage Divider│                     │
+    │         │   R1 = 30kΩ    │                     │
+    │         │   R2 = 7.5kΩ   │                     │
+    │         │   Ratio = 5:1  │                     │
+    │         └────────────────┘                     │
+    │                                                │
+    │  ┌──────────────────────────────────────────┐  │
+    │  │  OUTPUT SIDE (Low Voltage)               │  │
+    │  │                                          │  │
+    │  │   VCC  ──────────────────────────────────┼──┼─── Arduino 5V
+    │  │                                          │  │
+    │  │   GND  ──────────────────────────────────┼──┼─── Arduino GND
+    │  │                                          │  │
+    │  │   S    ──────────────────────────────────┼──┼─── Arduino A1
+    │  │   (Signal: 0-5V output)                  │  │
+    │  │                                          │  │
+    │  └──────────────────────────────────────────┘  │
+    │                                                │
+    └────────────────────────────────────────────────┘
+
+    Voltage Conversion:
+    Input: 0-25V  →  Output: 0-5V
+    Example: 12.5V input → 2.5V output → Arduino reads 512 (ADC)
+
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                    SENSOR DETAIL: CURRENT SENSOR                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+    ┌────────────────────────────────────────────────┐
+    │         ACS712 CURRENT SENSOR                  │
+    │         (Hall Effect Sensor)                   │
+    │                                                │
+    │  ┌──────────────────────────────────────────┐  │
+    │  │  CURRENT PATH (High Current)             │  │
+    │  │                                          │  │
+    │  │   IN  ◀──────────────────────────────────┼──┼─── Battery (+)
+    │  │                                          │  │
+    │  │        ┌──────────────┐                  │  │
+    │  │        │ Hall Effect  │                  │  │
+    │  │        │   Sensor     │                  │  │
+    │  │        │   IC Chip    │                  │  │
+    │  │        └──────────────┘                  │  │
+    │  │                                          │  │
+    │  │   OUT ───────────────────────────────────┼──┼─── To Load (+)
+    │  │                                          │  │
+    │  └──────────────────────────────────────────┘  │
+    │                                                │
+    │  ┌──────────────────────────────────────────┐  │
+    │  │  SIGNAL SIDE (Low Voltage)               │  │
+    │  │                                          │  │
+    │  │   VCC  ──────────────────────────────────┼──┼─── Arduino 5V
+    │  │                                          │  │
+    │  │   GND  ──────────────────────────────────┼──┼─── Arduino GND
+    │  │                                          │  │
+    │  │   OUT  ──────────────────────────────────┼──┼─── Arduino A0
+    │  │   (Analog: 0-5V, 2.5V = 0A)              │  │
+    │  │                                          │  │
+    │  └──────────────────────────────────────────┘  │
+    │                                                │
+    └────────────────────────────────────────────────┘
+
+    Current Conversion (ACS712-5A):
+    -5A → 0V
+     0A → 2.5V (zero point)
+    +5A → 5V
+    Sensitivity: 185 mV/A
+
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                    POWER DISTRIBUTION                                        │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+    ┌──────────────────┐
+    │  Wall Adapter    │
+    │  5V 2.5A         │
+    └────────┬─────────┘
+             │
+             │ Micro USB / USB-C
+             │
+    ┌────────▼─────────┐
+    │  Raspberry Pi    │
+    │  Power Input     │
+    └────────┬─────────┘
+             │
+             │ USB Power (5V 500mA)
+             │
+    ┌────────▼─────────┐
+    │  Arduino UNO     │
+    │  USB Port        │
+    └────────┬─────────┘
+             │
+             │ 5V Pin (regulated)
+             │
+    ┌────────▼─────────┐
+    │  Both Sensors    │
+    │  VCC Pins        │
+    └──────────────────┘
+
+    Power Requirements:
+    - Raspberry Pi: 5V 2.5A (from wall adapter)
+    - Arduino: 5V 500mA (from Raspberry Pi USB)
+    - Voltage Sensor: 5V 10mA (from Arduino)
+    - Current Sensor: 5V 10mA (from Arduino)
+    - Grove LCD: 3.3V 50mA (from Raspberry Pi)
+    
+    Total: ~3A @ 5V (15W)
+
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                    WIRE COLOR CONVENTIONS                                    │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+    Power Connections:
+    ┌────────┬──────────────────────────────────────┐
+    │ RED    │ Positive voltage (+5V, +3.3V, +12V)  │
+    │ BLACK  │ Ground (GND, 0V)                     │
+    │ ORANGE │ 3.3V (alternative)                   │
+    └────────┴──────────────────────────────────────┘
+
+    Signal Connections:
+    ┌────────┬──────────────────────────────────────┐
+    │ YELLOW │ Analog signals, PWM                  │
+    │ GREEN  │ Digital signals                      │
+    │ BLUE   │ I2C, SPI, Serial                     │
+    │ WHITE  │ I2C SDA (Grove standard)             │
+    │ YELLOW │ I2C SCL (Grove standard)             │
+    └────────┴──────────────────────────────────────┘
+
+    Battery Connections:
+    ┌────────┬──────────────────────────────────────┐
+    │ RED    │ Battery positive (+12V)              │
+    │ BLACK  │ Battery negative (GND)               │
+    └────────┴──────────────────────────────────────┘
+
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                    SAFETY NOTES                                              │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+    ⚠️  IMPORTANT SAFETY WARNINGS:
+
+    1. NEVER connect battery directly to Arduino analog pins
+       → Always use voltage sensor module with voltage divider
+
+    2. NEVER exceed sensor voltage ratings
+       → Voltage sensor: 0-25V max
+       → Arduino analog pins: 0-5V max
+
+    3. Current sensor MUST be in series with load
+       → Battery (+) → ACS712 IN → ACS712 OUT → Load (+)
+       → Load (-) → Battery (-)
+
+    4. Check polarity before connecting
+       → Red = Positive (+)
+       → Black = Negative (-)
+       → Wrong polarity can damage sensors
+
+    5. Secure all connections
+       → Loose wires can cause shorts
+       → Use heat shrink or electrical tape
+       → Keep high voltage away from logic circuits
+
+    6. Fuse protection recommended
+       → Add fuse between battery and sensors
+       → Protects against shorts and overcurrent
+
+    7. Proper grounding
+       → All grounds must be connected together
+       → Battery (-), Arduino GND, Sensor GND = same point
+
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                    TESTING CHECKLIST                                         │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+    Before Powering On:
+    □ All connections secure and correct
+    □ No exposed wires or shorts
+    □ Correct polarity on all connections
+    □ Voltage sensor connected to battery
+    □ Current sensor in series with load
+    □ Arduino USB connected to Raspberry Pi
+    □ Raspberry Pi powered separately
+
+    After Powering On:
+    □ Arduino LED lights up
+    □ Raspberry Pi boots successfully
+    □ Arduino Serial Monitor shows data
+    □ Voltage reading matches multimeter
+    □ Current reading makes sense
+    □ Dashboard accessible in browser
+    □ Real-time data updates
+    □ No error messages
+
+    Final Verification:
+    □ Voltage accuracy within ±0.5V
+    □ Current accuracy within ±10%
+    □ Power calculation correct (V × A)
+    □ Battery percentage reasonable
+    □ No overheating components
+    □ System stable for 10+ minutes
+
+
+╔══════════════════════════════════════════════════════════════════════════════╗
+║                              END OF WIRING DIAGRAM                           ║
+║                                                                              ║
+║  For detailed setup instructions, see:                                       ║
+║  - QUICK_START.md                                                            ║
+║  - HARDWARE_SETUP.md                                                         ║
+║  - CALIBRATION_GUIDE.md                                                      ║
+╚══════════════════════════════════════════════════════════════════════════════╝
